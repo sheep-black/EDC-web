@@ -1,36 +1,18 @@
 <template>
-  <div  class="common-layout">
+  <div class="common-layout">
     <div class="page-container">
-      <!-- 使用导航栏组件 -->
       <HeaderNav />
       <el-main class="PredictResult-main">
-        <p style="font-size: 35px;
-                  margin-left: 6px;
-                  font-weight: bold;
-                  justify-content: center;
-                  display: flex;
-                  color: #1e1a1a;
-                  margin-top: -5px;
-                  text-shadow: 2px 2px 2px #ffcc66;"
-        >
-          EDC-Predict  Result
-
+        <p style="font-size: 35px; font-weight: bold; color: #1e1a1a; text-shadow: 2px 2px 2px #ffcc66; display: flex; justify-content: center; margin-top: -5px;">
+          EDC-Predict Result
         </p>
-        <el-radio-group fill="#ffcc66" v-model="selected" text-color="#1e1a1a"
-                        style="font-weight: bold;justify-content: center;display: flex;">
-          <el-radio-button label="Qualitative-Analysis" value="Qualitative-Analysis" size="default" />
-          <el-radio-button label="Quantitative-Analysis" value="Quantitative-Analysis" size="default" />
-        </el-radio-group>
         <el-divider />
-        <component :is="selectedComponent" />
-
+        <!-- 传递 taskId 给子组件 -->
+        <component :is="selectedComponent" :taskId="taskId" />
       </el-main>
-
     </div>
     <FooterNav />
-
   </div>
-
 </template>
 
 <script lang="ts" setup>
@@ -39,19 +21,16 @@
 import { ref ,computed} from 'vue'
 import router from '../../router'
 import PredictQualitative from "./PredictQualitative.vue";
-import PredictQuantitative from "./PredictQuantitative.vue";
 import HeaderNav from "../HeaderNav.vue";
 import FooterNav from "../FooterNav.vue";
+import { useRoute } from 'vue-router'
 const activeIndex = ref('2')
 const selected = ref('Qualitative-Analysis')
+const route = useRoute()
+const rawTaskId = route.query.taskId;
+const taskId = Array.isArray(rawTaskId) ? rawTaskId[0] : rawTaskId ?? '';
 
-const selectedComponent = computed(() => {
-  if (selected.value === 'Qualitative-Analysis') {
-    return PredictQualitative;
-  } else{
-    return PredictQuantitative;
-  }
-});
+const selectedComponent = computed(() => PredictQualitative)
 </script>
 
 <style>

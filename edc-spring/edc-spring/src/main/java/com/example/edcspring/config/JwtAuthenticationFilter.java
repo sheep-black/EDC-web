@@ -41,7 +41,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 // 将userId设置到request属性中
                 if (userId != null) {
                     request.setAttribute("userId", userId);
-                    logger.info("设置request中的userId: " + userId);
+//                    logger.info("设置request中的userId: " + userId);
                 }
 
                 // 设置Spring Security上下文

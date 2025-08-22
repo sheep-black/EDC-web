@@ -105,15 +105,36 @@ const store = useStore()
 
 // 根据当前路由设置激活菜单项
 const activeIndex = computed(() => {
-  const path = route.path
-  if (path === '/') return '0'
-  if (path.includes('/Search')) return '1'
-  if (path === '/Predict') return '2'
-  if (path === '/About') return '3'
-  if (path === '/Contact') return '4'
-  if (path === '/Login' || path === '/UserCount') return '5'
-  return '0'
-})
+  const routeName = route.name;
+
+  switch (routeName) {
+    case 'Home':
+      return '0';
+    case 'SearchAOP':
+      return '1-1';
+    case 'SearchDATA':
+      return '1-2';
+    case 'SearchPredict':
+      return '1-3';
+    case 'SearchDATAResult':
+      return '1-2';
+    case 'SearchAOPResult':
+      return '1-1';
+    case 'Predict':
+    case 'PredictResult':
+      return '2';
+    case 'About':
+      return '3';
+    case 'Contact':
+      return '4';
+    case 'Login':
+    case 'UserCount':
+    case 'Register':
+      return '5';
+    default:
+      return '0';
+  }
+});
 
 // 从Vuex获取认证状态
 const isAuthenticated = computed(() => store.getters.isAuthenticated)

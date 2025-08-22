@@ -12,9 +12,9 @@ public class ADGenerationResultListener {
     @Autowired
     private PredictServiceImpl predictService;
 
-    @RabbitListener(queues = "ad-generation-results")
-    public void handleResult(ADGenerationResult result) {
-        predictService.handleADGenerationResult(result);
-    }
+//    @RabbitListener(queues = "ad-generation-results")
+//    public void handleResult(ADGenerationResult result) {
+//        predictService.handleADGenerationResult(result);
+//    }
 }
 

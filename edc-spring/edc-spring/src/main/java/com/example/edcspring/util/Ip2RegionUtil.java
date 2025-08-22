@@ -9,7 +9,7 @@ import java.io.IOException;
 
 @Component
 public class Ip2RegionUtil {
-    private static final String DB_PATH = "src/main/resources/ip2region/ip2region.xdb";
+    private static final String DB_PATH = "scripts/ip2region/ip2region.xdb";
     private Searcher searcher;
     private byte[] cBuff;
 

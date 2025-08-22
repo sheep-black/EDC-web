@@ -1,12 +1,10 @@
 package com.example.edcspring.service.Impl;
 
 import com.example.edcspring.entity.PredictResult;
-import com.example.edcspring.entity.TaskStatus;
+import com.example.edcspring.entity.UserPredictionTask;
+import com.example.edcspring.mapper.UserPredictionTaskMapper;
 import com.example.edcspring.mapper.edcMapper;
-import com.example.edcspring.entity.ADGenerationTask;
-import com.example.edcspring.entity.ADGenerationResult;
 import com.example.edcspring.service.PredictService;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.FileSystemResource;
@@ -20,44 +18,27 @@ import jakarta.annotation.PreDestroy;
 
 import java.io.*;
 import java.nio.file.Files;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
+import java.util.*;
+import java.util.concurrent.*;
 
 @Service
 public class PredictServiceImpl implements PredictService {
+
     @Autowired
     private edcMapper edcMapper;
 
     @Autowired
-    private RabbitTemplate rabbitTemplate;
+    private UserPredictionTaskMapper taskMapper;
 
-    private static final String BASE_SCRIPT_PATH = "scripts/edc_backend_models_v3/edc_backend_models_v3";
+    private static final String BASE_SCRIPT_PATH = "scripts/edc_models_202508/main";
     private static final String RESULT_PATH = BASE_SCRIPT_PATH + "/result/";
+    private static final String EXE_PATH = BASE_SCRIPT_PATH + "/main.exe";
     private static final String OUTPUT_LOG = "output.log";
     private static final String ERROR_LOG = "error.log";
 
-    // RabbitMQ 队列名称
-    private static final String AD_TASK_QUEUE = "ad-generation-tasks";
-    private static final String AD_RESULT_QUEUE = "ad-generation-results";
-
-    private final Map<String, CompletableFuture<String>> ongoingTasks = new ConcurrentHashMap<>();
-    // 创建自定义线程池，用于执行模型调用
-    private final ExecutorService executorService = Executors.newFixedThreadPool(
-            Runtime.getRuntime().availableProcessors()
-    );
-
-    // 任务状态存储 - 生产环境可考虑使用Redis或数据库
-    private final Map<String, TaskStatus> taskStatusMap = new ConcurrentHashMap<>();
-
+    // 线程池，支持多任务异步执行
+    private final ExecutorService executorService = Executors.newFixedThreadPool(5);
+    private final Semaphore modelRunLock = new Semaphore(1);
     @Override
     public List<PredictResult> getAllPredictResults() {
         return edcMapper.getPredictResult();
@@ -65,298 +46,30 @@ public class PredictServiceImpl implements PredictService {
 
     @Override
     public Map<String, String> predictDX(String input, String ifAD) {
-        Map<String, String> response = new HashMap<>();
-        try {
-            // 使用异步方式调用exe文件
-            String result = callExeFileAsync(input, ifAD, "DX", "qualitative_model").get();
-            response.put("result", result);
-            response.put("ifAD", ifAD);
-        } catch (Exception e) {
-            e.printStackTrace();
-            response.put("error", "Error processing request: " + e.getMessage());
-        }
-        return response;
+        throw new RuntimeException("请使用带userId的接口");
     }
 
-    @Override
-    public Map<String, Object> predictDL(String input, String ifAD) {
-        // 生成唯一任务ID
-        String taskId = UUID.randomUUID().toString();
-
-        // 创建任务状态对象
-        TaskStatus taskStatus = new TaskStatus();
-        taskStatus.setTaskId(taskId);
-        taskStatus.setStatus("processing");
-        taskStatus.setProgress(0);
-        taskStatus.setInput(input);
-        taskStatus.setIfAD(ifAD);
-
-        // 存储任务状态
-        taskStatusMap.put(taskId, taskStatus);
-
-        // 异步提交任务，不等待结果
-        CompletableFuture.runAsync(() -> {
-            try {
-                // 更新进度 - 开始处理
-                updateTaskProgress(taskId, 10, "开始处理任务");
-
-                // 异步调用模型
-                String result = callExeFileAsync(input, ifAD, "DL", "quantitative_model").get();
-
-                // 更新进度 - 处理完成
-                updateTaskProgress(taskId, 100, "处理完成");
-
-                // 存储结果
-                Map<String, String> resultMap = new HashMap<>();
-                resultMap.put("result", result);
-                resultMap.put("ifAD", ifAD);
-                taskStatus.setResult(resultMap);
-                taskStatus.setStatus("completed");
-            } catch (Exception e) {
-                e.printStackTrace();
-                taskStatus.setStatus("failed");
-                taskStatus.setError("Error processing request: " + e.getMessage());
-            }
-        }, executorService);
-
-        // 立即返回任务信息
-        Map<String, Object> response = new HashMap<>();
-        response.put("taskId", taskId);
-        response.put("status", "processing");
-        response.put("message", "任务已提交，请通过taskId查询结果");
-        return response;
-    }
-
-    /**
-     * 获取任务状态
-     */
-    @Override
-    public Map<String, Object> getTaskStatus(String taskId) {
-        TaskStatus taskStatus = taskStatusMap.get(taskId);
-        Map<String, Object> response = new HashMap<>();
-
-        if (taskStatus == null) {
-            response.put("status", "not_found");
-            response.put("message", "未找到指定的任务ID");
-            return response;
-        }
-
-        response.put("taskId", taskId);
-        response.put("status", taskStatus.getStatus());
-        response.put("progress", taskStatus.getProgress());
-        response.put("message", taskStatus.getMessage());
-
-        // 如果任务完成，返回结果
-        if ("completed".equals(taskStatus.getStatus())) {
-            response.put("result", taskStatus.getResult());
-
-            // 可选：任务完成一段时间后清理内存
-            scheduleTaskCleanup(taskId);
-        } else if ("failed".equals(taskStatus.getStatus())) {
-            response.put("error", taskStatus.getError());
-        }
-
-        return response;
-    }
-
-    /**
-     * 更新任务进度
-     */
-    private void updateTaskProgress(String taskId, int progress, String message) {
-        TaskStatus taskStatus = taskStatusMap.get(taskId);
-        if (taskStatus != null) {
-            taskStatus.setProgress(progress);
-            taskStatus.setMessage(message);
-        }
-    }
-
-    /**
-     * 计划清理完成的任务状态（防止内存泄漏）
-     */
-    private void scheduleTaskCleanup(String taskId) {
-        CompletableFuture.runAsync(() -> {
-            try {
-                // 任务完成后30分钟清理
-                Thread.sleep(30 * 60 * 1000);
-                taskStatusMap.remove(taskId);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }, executorService);
-    }
-
-    /**
-     * 将任务发送到RabbitMQ队列
-     */
-    private CompletableFuture<String> sendToRabbitMQ(String input, String ifAD, String modelType, String modelFolder, String taskKey) {
-        CompletableFuture<String> future = new CompletableFuture<>();
-
-        try {
-            // 查询或创建记录
-            PredictResult record;
-            synchronized (this) {
-                record = getOrCreateRecord(input);
-            }
-
-            String jsonFilePath = RESULT_PATH + record.getId() + "/" + modelType;
-            String outFilePath = "../result/" + record.getId() + "/" + modelType;
-
-            // 如果不需要运行模型（结果已存在），直接返回结果
-            if (!shouldRunModel(jsonFilePath, ifAD)) {
-                String result = readJsonFromFolder(jsonFilePath);
-                future.complete(result);
-                return future;
-            }
-
-            // 创建AD生成任务
-            ADGenerationTask task = new ADGenerationTask();
-            task.setTaskId(taskKey);
-            task.setInput(input);
-            task.setModelType(modelType);
-            task.setModelFolder(modelFolder);
-            task.setRecordId(record.getId());
-            task.setResultPath(outFilePath);
-            task.setIfAD(ifAD);
-
-            // 发送任务到RabbitMQ
-
-            rabbitTemplate.convertAndSend(AD_TASK_QUEUE, task);
-
-            // 存储Future以便结果回调时完成
-            ongoingTasks.put(taskKey, future);
-
-            // 设置超时处理
-            scheduleTimeout(taskKey, future, 30);
-
-        } catch (Exception e) {
-            future.completeExceptionally(e);
-        }
-
-        return future;
-    }
-
-    /**
-     * 设置任务超时
-     */
-    private void scheduleTimeout(String taskKey, CompletableFuture<String> future, int timeoutMinutes) {
-        CompletableFuture.runAsync(() -> {
-            try {
-                // 等待指定分钟
-                Thread.sleep(timeoutMinutes * 60 * 1000);
-
-                // 如果任务仍未完成，则标记为超时
-                if (!future.isDone()) {
-                    future.completeExceptionally(
-                            new TimeoutException("任务处理超时，请稍后重试")
-                    );
-                    ongoingTasks.remove(taskKey);
-                }
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }, executorService);
-    }
-
-    // 异步版本的callExeFile方法（带去重机制和分布式处理）
     private CompletableFuture<String> callExeFileAsync(String input, String ifAD, String modelType, String modelFolder) {
-        // 创建一个唯一键，结合多个参数
-        String taskKey = input + "-" + ifAD + "-" + modelType;
-        // 检查是否已有相同任务在执行，如有则复用，没有则创建新任务
-        return ongoingTasks.computeIfAbsent(taskKey, k -> {
-            // 判断是否为AD图生成任务
-//          if ("AD".equals(ifAD) && ("DX".equals(modelType) || "DL".equals(modelType))) {AD才是正确的输入判断 改成true是为了判断失败 进而走单机预测
-            if ("true".equals(ifAD) && ("DX".equals(modelType) || "DL".equals(modelType))) {
-                // AD图生成任务发送到RabbitMQ
-                return sendToRabbitMQ(input, ifAD, modelType, modelFolder, taskKey);
-            } else {
-                // 非AD图任务在本地处理
-                CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> {
-                    try {
-                        String exePath = BASE_SCRIPT_PATH + "/" + modelFolder + "/model.exe";
-                        File workingDirectory = new File(BASE_SCRIPT_PATH + "/" + modelFolder + "/");
-
-                        // 查询或创建记录 - 需要同步操作，避免并发问题
-                        PredictResult record;
-                        synchronized (this) {
-                            record = getOrCreateRecord(input);
-                        }
-
-                        String jsonFilePath = RESULT_PATH + record.getId() + "/" + modelType;
-                        String outFilePath = "../result/" + record.getId() + "/" + modelType;
-
-                        // 检查是否需要运行模型
-                        if (shouldRunModel(jsonFilePath, ifAD)) {
-                            runModel(exePath, workingDirectory, input, outFilePath, ifAD);
-                        }
-
-                        // 读取生成的JSON文件
-                        return readJsonFromFolder(jsonFilePath);
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                        return "Error processing string: " + e.getMessage();
-                    } finally {
-                        // 设置延迟移除，避免短时间内的频繁请求仍然导致重复执行
-                        CompletableFuture.runAsync(() -> {
-                            try {
-                                // 为了防止任务刚完成就被移除，然后立即又有新请求，保留一段时间
-                                Thread.sleep(5000); // 5秒后移除
-                                ongoingTasks.remove(taskKey);
-                            } catch (InterruptedException e) {
-                                Thread.currentThread().interrupt();
-                            }
-                        }, executorService);
-                    }
-                }, executorService);
-
-                return future;
-            }
-        });
-    }
-
-    /**
-     * 处理从RabbitMQ返回的结果
-     * 此方法将由RabbitMQ监听器调用
-     */
-    public void handleADGenerationResult(ADGenerationResult result) {
-        String taskId = result.getTaskId();
-        CompletableFuture<String> future = ongoingTasks.get(taskId);
-
-        if (future != null) {
-            if ("COMPLETED".equals(result.getStatus())) {
-                try {
-                    // 从结果路径读取JSON
-                    String jsonResult = readJsonFromFolder(result.getResultPath());
-                    future.complete(jsonResult);
-                } catch (Exception e) {
-                    future.completeExceptionally(new RuntimeException("无法读取结果: " + e.getMessage()));
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                PredictResult record = getOrCreateRecord(input);
+                String jsonFilePath = RESULT_PATH + record.getId();
+                String outFilePath = "./result/" + record.getId();
+                if (shouldRunModel(jsonFilePath, ifAD)) {
+                    runModel(EXE_PATH, new File(BASE_SCRIPT_PATH), input, outFilePath, ifAD);
                 }
-            } else {
-                future.completeExceptionally(new RuntimeException(result.getErrorMessage()));
+                return readJsonFromFolder(jsonFilePath);
+            } catch (Exception e) {
+                return "Error processing string: " + e.getMessage();
             }
-
-            // 任务已处理，从映射中移除
-            ongoingTasks.remove(taskId);
-        }
-    }
-
-    // 原有的同步方法保留，但内部改为调用异步方法
-    private String callExeFile(String input, String ifAD, String modelType, String modelFolder) {
-        try {
-            return callExeFileAsync(input, ifAD, modelType, modelFolder).get();
-        } catch (InterruptedException | ExecutionException e) {
-            e.printStackTrace();
-            return "Error processing string: " + e.getMessage();
-        }
+        }, executorService);
     }
 
     private PredictResult getOrCreateRecord(String input) {
-        // 方法实现保持不变
-        PredictResult existingRecord = edcMapper.findBySmile(input);
-        if (existingRecord != null) {
-            return existingRecord;
+        PredictResult record = edcMapper.findBySmile(input);
+        if (record != null) {
+            return record;
         }
-
-        // 如果记录不存在，新增记录
         PredictResult newRecord = new PredictResult();
         newRecord.setSource(input);
         edcMapper.insertPredictResult(newRecord);
@@ -364,54 +77,37 @@ public class PredictServiceImpl implements PredictService {
     }
 
     private boolean shouldRunModel(String jsonFilePath, String ifAD) {
-        // 方法实现保持不变
         File resultFolder = new File(jsonFilePath);
+        if (!resultFolder.isDirectory()) return true;
 
-        // 如果结果文件夹不存在，需要运行模型
-        if (!resultFolder.exists() || !resultFolder.isDirectory()) {
-            return true;
-        }
-
-        String runJsonPath = jsonFilePath + "/runs.json";
-        File runJsonFile = new File(runJsonPath);
-
-        // 如果runs.json不存在，需要运行模型
-        if (!runJsonFile.exists() || !runJsonFile.isFile()) {
-            return true;
-        }
-
-        // 如果请求AD但AD文件夹为空，需要运行模型
+        File runJsonFile = new File(jsonFilePath, "runs.json");
+        if (!runJsonFile.isFile()) return true;
 
         if ("AD".equals(ifAD)) {
-            String adPath = jsonFilePath + "/AD";
-            File adFolder = new File(adPath);
-            if (!adFolder.exists() || !adFolder.isDirectory()) {
+            File adFolder = new File(jsonFilePath, "AD");
+            if (!adFolder.isDirectory()) {
                 return true;
             }
-            String[] files = adFolder.list();
-            if (files == null || files.length == 0) {
+            File qualitativeFolder = new File(adFolder, "qualitative");
+            File quantitativeFolder = new File(adFolder, "quantitative");
+            if (qualitativeFolder.isDirectory() && quantitativeFolder.isDirectory()) {
+                String[] qualitativeFiles = qualitativeFolder.list();
+                String[] quantitativeFiles = quantitativeFolder.list();
+                return (qualitativeFiles == null || qualitativeFiles.length == 0)
+                        && (quantitativeFiles == null || quantitativeFiles.length == 0);
+            } else {
                 return true;
             }
         }
-
         return false;
     }
 
     private void runModel(String exePath, File workingDirectory, String input, String outFilePath, String ifAD) throws IOException, InterruptedException {
-        // 方法实现保持不变
-        List<String> command = new ArrayList<>();
-        command.add(exePath);
-        command.add("-i");
-        command.add(input);
-        command.add("-o");
-        command.add(outFilePath);
-
-        // 根据ifAD的值添加"-s"参数
+        List<String> command = new ArrayList<>(Arrays.asList(exePath, "-i", input, "-o", outFilePath));
         if ("AD".equals(ifAD)) {
             command.add("-s");
         }
 
-        // 调用exe文件
         ProcessBuilder pb = new ProcessBuilder(command);
         pb.directory(workingDirectory);
         pb.redirectOutput(new File(OUTPUT_LOG));
@@ -419,72 +115,55 @@ public class PredictServiceImpl implements PredictService {
 
         Process process = pb.start();
         int exitCode = process.waitFor();
-
         if (exitCode != 0) {
             throw new RuntimeException("Process exited with code " + exitCode);
         }
     }
 
     private String readJsonFromFolder(String folderPath) {
-        // 方法实现保持不变
         File folder = new File(folderPath);
-        if (!folder.exists() || !folder.isDirectory()) {
-            return "Folder does not exist or is not a directory.";
-        }
+        if (!folder.isDirectory()) return "Folder does not exist or is not a directory.";
 
         File[] jsonFiles = folder.listFiles((dir, name) -> name.endsWith(".json"));
-        if (jsonFiles == null || jsonFiles.length == 0) {
-            return "No JSON files found in the folder.";
-        }
+        if (jsonFiles == null || jsonFiles.length == 0) return "No JSON files found in the folder.";
 
-        StringBuilder jsonContent = new StringBuilder();
         try (BufferedReader br = new BufferedReader(new FileReader(jsonFiles[0]))) {
+            StringBuilder jsonContent = new StringBuilder();
             String line;
             while ((line = br.readLine()) != null) {
                 jsonContent.append(line);
             }
             return jsonContent.toString();
         } catch (IOException e) {
-            e.printStackTrace();
             return "Error reading JSON file: " + e.getMessage();
         }
     }
 
     @Override
     public ResponseEntity<FileSystemResource> downloadPredictFile(String preType, String smiles, String fileName) {
-        // 方法实现保持不变
         PredictResult record = edcMapper.findBySmile(smiles);
-        if (record == null) {
-            return ResponseEntity.notFound().build();
-        }
+        if (record == null) return ResponseEntity.notFound().build();
 
-        String filePath = RESULT_PATH + record.getId() + "/" + preType + "/" + fileName;
-        File file = new File(filePath);
-
-        if (!file.exists()) {
-            return ResponseEntity.notFound().build();
-        }
+        File file = new File(RESULT_PATH + record.getId() + "/" + fileName);
+        if (!file.exists()) return ResponseEntity.notFound().build();
 
         HttpHeaders headers = new HttpHeaders();
         headers.add(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + file.getName());
-        return new ResponseEntity<>(new FileSystemResource(file), headers, HttpStatus.OK);
+        return ResponseEntity.ok()
+                .headers(headers)
+                .contentLength(file.length())
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .body(new FileSystemResource(file));
     }
 
     @Override
     public ResponseEntity<ByteArrayResource> getEventImage(String preType, String smiles, String id) {
-        // 方法实现保持不变
         try {
             PredictResult record = edcMapper.findBySmile(smiles);
-            if (record == null) {
-                return ResponseEntity.notFound().build();
-            }
-
-            String imagePath = RESULT_PATH + record.getId() + "/" + preType + "/AD/" + id + ".png";
-            File imageFile = new File(imagePath);
-
-            if (!imageFile.exists()) {
-                return ResponseEntity.notFound().build();
-            }
+            if (record == null) return ResponseEntity.notFound().build();
+            String newPredictionType = preType.equals("DX") ? "qualitative" : "quantitative";
+            File imageFile = new File(RESULT_PATH + record.getId() + "/AD/" + newPredictionType + "/" + id + ".png");
+            if (!imageFile.exists()) return ResponseEntity.notFound().build();
 
             byte[] imageBytes = Files.readAllBytes(imageFile.toPath());
             ByteArrayResource resource = new ByteArrayResource(imageBytes);
@@ -492,14 +171,62 @@ public class PredictServiceImpl implements PredictService {
             return ResponseEntity.ok()
                     .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=image.png")
                     .contentType(MediaType.IMAGE_PNG)
+                    .contentLength(imageBytes.length)
                     .body(resource);
         } catch (IOException e) {
-            e.printStackTrace();
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
     }
 
-    // 添加线程池的优雅关闭方法
+    // --- 新增异步任务相关实现 ---
+
+    @Override
+    public long submitPredictionTask(int userId, String smiles, String ifAD) {
+        UserPredictionTask task = new UserPredictionTask();
+        task.setUserId(userId);
+        task.setSmiles(smiles);
+        task.setIfAD(ifAD);
+        task.setStatus("pending");
+        task.setResultData(null);
+
+        PredictResult record = edcMapper.findBySmile(smiles);
+        if (record == null) {
+            record = new PredictResult();
+            record.setSource(smiles);
+            edcMapper.insertPredictResult(record);
+        }
+        task.setPredictResultId(record.getId());
+
+        taskMapper.insertTask(task);
+
+        executorService.submit(() -> {
+            try {
+                taskMapper.updateTaskStatusAndResult(task.getTaskId(), "processing", null);
+
+                Map<String, String> resultMap = predictDXWithUserTask(userId, smiles, ifAD, task.getTaskId());
+
+                // 这里不需要再次更新状态，predictDXWithUserTask已处理
+
+            } catch (Exception e) {
+                taskMapper.updateTaskStatusAndResult(task.getTaskId(), "failed", e.getMessage());
+            }
+        });
+
+        return task.getTaskId();
+    }
+
+
+
+    @Override
+    public List<UserPredictionTask> getTasksByUser(int userId) {
+        return taskMapper.selectTasksByUserId(userId);
+    }
+
+    @Override
+    public UserPredictionTask getTaskById(long taskId) {
+        return taskMapper.selectByTaskId(taskId);
+    }
+
     @PreDestroy
     public void shutdown() {
         executorService.shutdown();
@@ -512,12 +239,58 @@ public class PredictServiceImpl implements PredictService {
             Thread.currentThread().interrupt();
         }
     }
+    public Map<String, String> predictDXWithUserTask(int userId, String input, String ifAD, long taskId) {
+        Map<String, String> response = new HashMap<>();
+        PredictResult record = edcMapper.findBySmile(input);
+        boolean needRunModel = true;
 
-    // TimeoutException内部类
-    private static class TimeoutException extends RuntimeException {
-        public TimeoutException(String message) {
-            super(message);
+        if (record != null) {
+            String jsonFilePath = RESULT_PATH + record.getId();
+            if (!shouldRunModel(jsonFilePath, ifAD)) {
+                needRunModel = false;
+            }
+        } else {
+            record = new PredictResult();
+            record.setSource(input);
+            edcMapper.insertPredictResult(record);
         }
-    }
-}
 
+        // 这里不再插入任务，直接用传入的taskId更新状态和结果
+
+        String result;
+
+        if (needRunModel) {
+            try {
+                modelRunLock.acquire();
+
+                taskMapper.updateTaskStatusAndResult(taskId, "processing", null);
+                // 相对路径
+                String relativeOutPath = "result/" + record.getId();
+                // 再判断一次 防止并发
+                String jsonFilePath = RESULT_PATH + record.getId();
+                if (shouldRunModel(jsonFilePath, ifAD)) {
+                    runModel(EXE_PATH, new File(BASE_SCRIPT_PATH), input, relativeOutPath, ifAD);
+                }
+                result = readJsonFromFolder(RESULT_PATH + record.getId());
+
+                taskMapper.updateTaskStatusAndResult(taskId, "completed", result);
+
+            } catch (Exception e) {
+                taskMapper.updateTaskStatusAndResult(taskId, "failed", e.getMessage());
+                response.put("error", "Error processing request: " + e.getMessage());
+                return response;
+            } finally {
+                modelRunLock.release();
+            }
+        } else {
+            result = readJsonFromFolder(RESULT_PATH + record.getId());
+            taskMapper.updateTaskStatusAndResult(taskId, "completed", result);
+        }
+
+        response.put("result", result);
+        response.put("ifAD", ifAD);
+        return response;
+    }
+
+
+}

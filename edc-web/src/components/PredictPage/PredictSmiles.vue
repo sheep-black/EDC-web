@@ -5,11 +5,32 @@ const SearchText = ref('');
 const ifAD = ref('noAD');
 import router from "@/router/index.js";
 import {InfoFilled, Search, Warning} from "@element-plus/icons-vue";
-const handleSearch = () => {
-  const keyword = encodeURIComponent(SearchText.value);
-  console.info('搜索关键词:', keyword,ifAD.value);
-  router.push(`/PredictResult/${keyword}/${ifAD.value}`);
-};
+import { ElMessage } from "element-plus";
+
+const handleSearch = async () => {
+  const smiles = SearchText.value.trim();
+  if (!smiles) {
+    ElMessage.warning('Please input smiles');
+    return;
+  }
+
+  try {
+    const res = await axios.post('/predict/task/submit', {
+      smiles,
+      ifAD: ifAD.value
+    });
+
+    if (res.data.success) {
+      router.push('/UserCount'); // 跳转用户任务页
+    } else {
+      ElMessage.error(res.data.message || 'Failed to submit prediction');
+    }
+  } catch (error) {
+    console.error(error);
+    ElMessage.error('Failed to submit prediction');
+  }
+}
+
 
 </script>
 

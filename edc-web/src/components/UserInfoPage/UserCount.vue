@@ -1,21 +1,10 @@
 <template>
   <div class="common-layout">
     <div class="page-container">
-      <!-- 使用导航栏组件 -->
       <HeaderNav />
       <el-main class="UserProfile-main">
-        <p style="font-size: 45px;
-                  margin-left: 6px;
-                  font-weight: bold;
-                  justify-content: center;
-                  display: flex;
-                  color: #1e1a1a;
-                  text-shadow: 2px 2px 2px #ffcc66;"
-        >
-          User Profile
-        </p>
+        <p class="page-title">User Profile</p>
 
-        <!-- 简化的用户信息卡片 -->
         <div class="profile-section">
           <div v-if="loading" class="loading-container">
             <el-skeleton :rows="4" animated />
@@ -29,26 +18,62 @@
                 :closable="false"
             />
           </div>
-          <div v-else class="profile-card">
-            <el-row>
-              <el-col :span="6">
-                <div class="user-avatar">
-                  <el-avatar :size="100" :src="userInfo.avatar">
-                    <el-icon><UserFilled /></el-icon>
-                  </el-avatar>
-                </div>
-              </el-col>
-              <el-col :span="18">
-                <el-descriptions title="User Information" :column="1" border>
-                  <el-descriptions-item label="Username">{{ userInfo.username }}</el-descriptions-item>
-                  <el-descriptions-item label="Email">{{ userInfo.email }}</el-descriptions-item>
-                  <el-descriptions-item label="Region">{{ userInfo.region }}</el-descriptions-item>
-                  <el-descriptions-item label="Remaining Predictions">
-                    <el-tag type="success" size="large">{{ userInfo.remainingPredictions }}</el-tag>
-                  </el-descriptions-item>
-                </el-descriptions>
-              </el-col>
-            </el-row>
+          <div v-else>
+            <el-descriptions title="User Information" :column="1" border>
+              <el-descriptions-item label="Username">{{ userInfo.username }}</el-descriptions-item>
+              <el-descriptions-item label="Email">{{ userInfo.email }}</el-descriptions-item>
+              <el-descriptions-item label="Region">{{ userInfo.region }}</el-descriptions-item>
+              <el-descriptions-item label="Remaining Predictions">
+                <el-tag type="success" size="large">{{ userInfo.remainingPredictions }}</el-tag>
+              </el-descriptions-item>
+            </el-descriptions>
+
+            <el-divider />
+
+            <div class="task-list-section">
+              <h3>Recent Prediction Tasks (Last 10)</h3>
+              <div class="table-wrapper">
+                <el-table
+                    :data="taskList"
+                    style="width: 100%"
+                    v-loading="tasksLoading"
+                    element-loading-text="Loading tasks..."
+                    :empty-text="'No tasks found.'"
+                >
+                  <el-table-column prop="smiles" label="Input Smiles" min-width="400" />
+                  <el-table-column prop="ifAD" label="With AD Image" min-width="200">
+                    <template #default="{ row }">
+                      <span>{{ row.ifAD === 'AD' ? 'Yes' : 'No' }}</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="status" label="Status" min-width="120">
+                    <template #default="{ row }">
+    <span :class="getStatusColor(row.status)">
+      {{
+        row.status === 'pending' ? 'Pending' :
+            row.status === 'processing' ? 'Processing' :
+                row.status === 'completed' ? 'Completed' :
+                    row.status === 'timeout' ? 'Timeout' :
+                        row.status === 'failed' ? 'Failed' : row.status
+      }}
+    </span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="Action" width="140">
+                    <template #default="{ row }">
+                      <el-button
+                          type="primary"
+                          size="small"
+                          :disabled="row.status !== 'completed'"
+                          @click="viewResult(row.taskId)"
+                      >
+                        View Result
+                      </el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </div>
+            </div>
           </div>
         </div>
       </el-main>
@@ -60,35 +85,43 @@
 <script lang="ts" setup>
 import { ref, reactive, onMounted } from 'vue'
 import router from '../../router'
-import { Search, Odometer, InfoFilled, UserFilled } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
 import axios from 'axios'
-import HeaderNav from "@/components/HeaderNav.vue";
-import FooterNav from "@/components/FooterNav.vue";
+import { ElMessage } from 'element-plus'
+import HeaderNav from '@/components/HeaderNav.vue'
+import FooterNav from '@/components/FooterNav.vue'
 
-const activeIndex = ref('4')
 const loading = ref(true)
 const error = ref(false)
+const tasksLoading = ref(false)
 
-// 简化的用户信息数据
 const userInfo = reactive({
   username: '',
   email: '',
   region: '',
   remainingPredictions: 0,
-  avatar: '',
 })
 
-// 处理菜单选择
-const handleSelect = (key: string, keyPath: string[]) => {
-  console.log(key, keyPath)
-}
+const taskList = ref([])
 
-// 获取用户信息
+const getStatusColor = (status: string) => {
+  switch (status) {
+    case 'completed':
+      return 'status-completed'
+    case 'failed':
+      return 'status-failed'
+    case 'processing':
+      return 'status-processing'
+    case 'pending':
+      return 'status-pending'
+    case 'timeout':
+      return 'status-timeout'
+    default:
+      return ''
+  }
+}
 const fetchUserInfo = async () => {
   loading.value = true
   error.value = false
-
   try {
     // 修改为您后端实际的API端点
     const response = await axios.get('/getUserInfoByToken', {
@@ -96,26 +129,15 @@ const fetchUserInfo = async () => {
         Authorization: `Bearer ${localStorage.getItem('token')}`
       }
     })
-
-    // 更新前端数据结构以匹配后端响应格式
     const data = response.data
     if (data.success) {
-      const user = data.user  // 后端将用户信息封装在user属性中
-
-      // 匹配后端返回的属性名
-      userInfo.username = user.userName  // 注意属性名可能不同
+      const user = data.user
+      userInfo.username = user.userName
       userInfo.email = user.email
       userInfo.region = user.region
-      userInfo.remainingPredictions = user.predicttimes  // 属性名不同
-
-      // 如果后端返回了头像URL
-      if (user.avatar) {
-        userInfo.avatar = user.avatar
-      }
-
+      userInfo.remainingPredictions = user.predicttimes
       loading.value = false
     } else {
-      // 处理后端返回的错误信息
       throw new Error(data.message || 'Failed to get user information')
     }
   } catch (err) {
@@ -126,41 +148,74 @@ const fetchUserInfo = async () => {
   }
 }
 
-// 组件挂载时获取用户信息
-onMounted(() => {
-  fetchUserInfo()
-})
+const fetchUserTasks = async () => {
+  tasksLoading.value = true
+  try {
+    // 后端接口路径改成 /predict/task/list
+    const response = await axios.get('/predict/task/list')
+    if (response.data.success) {
+      taskList.value = response.data.tasks.map((t) => ({
+        taskId: t.taskId,
+        smiles: t.smiles,
+        ifAD: t.ifAD,  // 补充ifAD字段映射
+        submitTime: new Date(t.submitTime).toLocaleString(),
+        status: t.status,
+      }))
+    } else {
+      throw new Error(response.data.message || 'Failed to get tasks')
+    }
+  } catch (err) {
+    console.error('Failed to fetch tasks:', err)
+    ElMessage.error(err.message || 'Failed to load tasks')
+  } finally {
+    tasksLoading.value = false
+  }
+}
 
+const viewResult = (taskId: number) => {
+  router.push({ path: '/predictResult', query: { taskId } })
+}
+
+onMounted(async () => {
+  await fetchUserInfo()
+  await fetchUserTasks()
+})
 </script>
 
 <style>
-.flex-grow {
-  flex-grow: 1;
-}
-
 .UserProfile-main {
-  /* 设置图片作为背景 */
   background-image: url('../../assets/back-none.png');
-  /* 背景设置为覆盖整个容器 */
   min-height: 80vh;
   min-width: 1080px;
   background-size: cover;
   background-position: center;
 }
 
-.profile-section {
-  display: flex;
+.page-title {
+  font-size: 45px;
+  margin-left: 6px;
+  font-weight: bold;
   justify-content: center;
-  margin-top: 20px;
+  display: flex;
+  color: #1e1a1a;
+  text-shadow: 2px 2px 2px #ffcc66;
 }
 
-.profile-card {
-  background-color: rgba(255, 255, 255, 0.9);
-  border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  padding: 30px;
-  width: 80%;
-  max-width: 800px;
+.profile-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 20px;
+  width: 90%;
+  max-width: 1200px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.table-wrapper {
+  overflow-x: auto;
+  width: 100%;
+  margin-top: 20px;
 }
 
 .loading-container,
@@ -169,62 +224,36 @@ onMounted(() => {
   border-radius: 8px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
   padding: 30px;
-  width: 80%;
-  max-width: 800px;
+  width: 100%;
 }
 
-.user-avatar {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 100%;
+.task-list-section {
+  margin-top: 30px;
+  width: 100%;
+}
+.status-completed {
+  color: #52c41a; /* 绿色 */
+  font-weight: bold;
 }
 
-.footer {
-  min-width: 1080px;
-  margin-left: -8px;
-  margin-right: -8px;
-  margin-bottom: -8px;
-  background-color: #4d4d50;
-  padding: 15px 0;
-  text-align: center;
+.status-failed {
+  color: #f5222d; /* 红色 */
+  font-weight: bold;
 }
 
-.footer-content {
-  display: flex;
-  justify-content: space-around;
-  max-width: 1200px;
-  margin: 0 auto;
+.status-processing {
+  color: #1890ff; /* 淡蓝色 */
+  font-weight: bold;
 }
 
-.footer-section {
-  flex: 1;
+.status-pending {
+  color: #faad14; /* 橙色 */
+  font-weight: bold;
 }
 
-.footer-section h3 {
-  font-size: 18px;
-  margin-bottom: 10px;
+.status-timeout {
+  color: #d46b08; /* 深橙色 */
+  font-weight: bold;
 }
 
-.footer-section p {
-  margin: 5px 0;
-}
-
-.footer-section ul {
-  list-style-type: none;
-  padding: 0;
-}
-
-.footer-section ul li {
-  margin-bottom: 5px;
-}
-
-.footer-section ul li a {
-  color: #ffffff;
-  text-decoration: none;
-}
-
-.footer-section ul li a:hover {
-  text-decoration: underline;
-}
 </style>

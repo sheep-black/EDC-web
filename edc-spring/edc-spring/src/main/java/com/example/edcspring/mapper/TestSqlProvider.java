@@ -46,7 +46,6 @@ public class TestSqlProvider {
             }
         }}.toString();
 
-        System.out.println("Generated SQL query: " + sql); // 打印生成的 SQL 语句
         return sql;
     }
 }

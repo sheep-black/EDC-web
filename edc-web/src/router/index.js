@@ -14,6 +14,7 @@ import PredictResult from "../components/PredictPage/PredictResult.vue";
 import Predict from '../components/AboutPage/Predict.vue';
 import SearchPredict from "../components/SearchPage/SearchPredict.vue";
 import UserCount from "@/components/UserInfoPage/UserCount.vue";
+
 import store from "@/store/index.js";
 
 const routes = [
@@ -112,13 +113,10 @@ const routes = [
         }
     },
     {
-        path: '/PredictResult/:smiles/:ifAD',
+        path: '/predictResult',
         name: 'PredictResult',
-        component: PredictResult,
-        meta: {
-            title: 'PredictResult',
-            requiresAuth: true // 需要认证
-        }
+        component: PredictResult,  // 你上面包含动态组件的那个父组件
+        meta: { title: 'Predict Result', requiresAuth: true }
     },
     {
         path: '/Predict',

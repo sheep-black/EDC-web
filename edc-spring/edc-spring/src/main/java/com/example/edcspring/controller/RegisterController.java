@@ -23,8 +23,7 @@ public class RegisterController {
 
     @PostMapping("/register")
     public ResponseEntity<Map<String, Object>> register(@RequestBody UserInfo request, HttpServletRequest httpRequest) {
-//        String ipAddress = httpRequest.getRemoteAddr(); // 获取真实IP地址
-        String ipAddress = "49.234.4.144"; // 获取真实IP地址
+        String ipAddress = httpRequest.getRemoteAddr(); // 获取真实IP地址
         Map<String, Object> response = authService.register(request, ipAddress);
         if (response.get("success").equals(true)) {
             return ResponseEntity.ok(response);

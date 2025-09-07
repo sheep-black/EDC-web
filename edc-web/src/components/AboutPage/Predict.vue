@@ -12,13 +12,25 @@
                   color: #1e1a1a;
                   text-shadow: 2px 2px 2px #ffcc66;">
           EDC Predictor
-        </p><p style="font-size: 18px;
-                  margin-top: -10px;
-                  justify-content: center;
-                  display: flex;
-                  color: #000000;">
-        Quickly predict and prioritise EDCs using qualitative & quantitative prediction models
-      </p>
+        </p>
+        <p style="font-size: 18px;
+          margin-top: -10px;
+          justify-content: center;
+          display: flex;
+          color: #000000;">
+          Quickly predict and prioritise EDCs using qualitative & quantitative prediction models
+        </p>
+
+        <p style="font-size: 16px;
+          margin-top: 10px;
+          justify-content: center;
+          display: flex;
+          color: #000000;">
+          Click to download the prediction user manual:
+          <el-link type="primary"  @click="DownloadPredictManual('PredictionManual.pdf')">
+            PredictionManual
+          </el-link>
+        </p>
         <el-radio-group fill="#ffcc66" v-model="selected" text-color="#1e1a1a"
                         style="font-weight: bold;justify-content: center;display: flex;margin-top:30px">
           <el-radio-button label="Inputting a SMILES" value="Smiles" size="large" />
@@ -45,6 +57,7 @@ import PredictSmiles from "../PredictPage/PredictSmiles.vue";
 import PredictDrawing from "../PredictPage/PredictDrawing.vue";
 import HeaderNav from "../HeaderNav.vue";
 import FooterNav from "../FooterNav.vue";
+import axios from "axios";
 const activeIndex = ref('2')
 const selected = ref('Smiles')
 const handleSelect = (key: string, keyPath: string[]) => {
@@ -57,6 +70,21 @@ const selectedComponent = computed(() => {
     return PredictDrawing;
   }
 });
+const DownloadPredictManual = async (filename) => {
+  const url =`/download?fileName=${filename}`;
+  try {
+    const response = await axios.get(url, { responseType: 'blob' });
+    const downloadUrl = window.URL.createObjectURL(new Blob([response.data]));
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } catch (error) {
+    console.error('Error downloading file:', error);
+  }
+};
 </script>
 
 <style>

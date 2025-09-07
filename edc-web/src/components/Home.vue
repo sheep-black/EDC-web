@@ -7,7 +7,7 @@
       <el-row :gutter="20" style="width: 100%;display: flex;align-items: center; /* 垂直居中 */">
         <el-col :span="12">
           <p class="title-text">
-            EDC Network  <br> & Database & Predictor
+            EDKG-DL Web Platform
           </p>
           <div style="display: flex;
                     margin-top: -30px;
@@ -15,10 +15,15 @@
                     padding-left: 15vh;
                     ">
             <p class="intro-text">
-              EDC Network & Database & Predictor (EDCNPD.ai) is a free web server that provides information on endocrine disrupting chemicals (EDCs) related adverse outcome pathways (AOPs) and study data retrieval. It also provides a prediction service for screening potential EDCs. Through predictive modelling, statistical testing and a user-friendly web interface, EDCNDP.ai helps toxicologists identify endocrine disrupting patterns of EDCs and accelerate related research.
+              The EDKG-DL platform is a free, open-access web server designed for large-scale and mechanistically informed screening of endocrine-disrupting chemicals (EDCs). Built upon the most comprehensive endocrine disruption knowledge graph (EDKG) to date and powered by an interpretable deep learning framework, the platform enables:
               <br>
-              We are constantly adding new data and working to improve interfaces to EDCs information. Please check back often!
+              - Rapid classification and prioritization of candidate EDCs based on molecular structure.
               <br>
+              - Mechanistic interpretation across multiple biological targets, pathways, and adverse outcomes.
+              <br>
+              - Global-scale usability, particularly suited for regulatory and research contexts in resource-limited regions.
+              <br>
+              By integrating structured mechanistic knowledge with predictive modeling, EDKG-DL empowers toxicologists, regulators, and researchers to identify high-risk chemicals efficiently and transparently. The platform continues to evolve with regular data updates and interface improvements.
             </p>
           </div>
           <el-row style="padding-left: 20vh;">
@@ -62,7 +67,7 @@
           <el-link style="margin-left: 15vh;margin-top: 2%" type="primary" @click="router.push('/About')" :underline="false">
             <transition name="fade">
               <p v-if="isVisible" style="font-size: 25px;margin-top: -5%;font-weight: bold;color: #ffffff;text-shadow: 5px 5px 5px #054079;">
-                Learn More About EDCNDP.ai >
+                Learn More About EDKG-DL Web Platform >
               </p>
             </transition>
           </el-link>

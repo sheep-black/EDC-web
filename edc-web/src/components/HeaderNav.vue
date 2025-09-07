@@ -15,7 +15,7 @@
         <!--      菜单左侧标志-->
         <img src="@/assets/network.svg" style="height: 45px; width: 45px;" alt="Your Icon" />
         <p style="font-size: 18px;margin-left: 6px;font-weight: bold;text-shadow: 1px 1px 2px black;">
-          EDCNDP.ai
+          EDKG-DL
         </p>
       </el-menu-item>
       <div class="flex-grow" />
@@ -84,7 +84,7 @@
             <p style="justify-content: center;"><el-icon><SwitchButton /></el-icon>Login out</p>
           </el-menu-item>
           <el-menu-item index="5-2" style="justify-content: center;" @click="router.push('/UserCount')">
-            <p style="justify-content: center;"><el-icon><SwitchButton /></el-icon>My Count</p>
+            <p style="justify-content: center;"><el-icon><User /></el-icon>My Count</p>
           </el-menu-item>
         </el-sub-menu>
       </template>
@@ -95,7 +95,7 @@
 <script lang="ts" setup>
 import { ref, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { Search, Odometer, InfoFilled, UserFilled, SwitchButton, Message } from '@element-plus/icons-vue'
+import {Search, Odometer, InfoFilled, UserFilled, SwitchButton, Message, User} from '@element-plus/icons-vue'
 import { useStore } from 'vuex'
 import { ElMessageBox } from 'element-plus'
 

@@ -20,7 +20,7 @@
           width: 65%;
           color: #000000;
           text-align: center;">
-          Search the prediction results from over about 230,000 globally existing chemicals (GECs) that were collected from three inventories, including the Inventory of Existing Chemical Substances of China (IECSC), the Toxic Substances Control Act (TSCA) chemical substance inventory of the US, and the Classification and Labelling (C&L) inventory of the EU.
+          We applied EDKG‑DL to screen prediction results for over 500,000 globally existing chemicals drawn from 19 national inventories, covering major regions such as the EU, the United States (TSCA), China (IECSC), and additional country lists.
         </p>
         <el-link :underline="false" type="primary"
                  @click="DownloadPredictResult('230000result.zip')"

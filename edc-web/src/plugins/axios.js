@@ -35,24 +35,34 @@ axios.interceptors.request.use(
  将当前路径作为查询参数传递，以便用户登录后可以返回原页面
  **/
 axios.interceptors.response.use(
-    response => {
-        return response;
-    },
+    response => response,
     error => {
         const originalRequest = error.config;
+        const status = error.response?.status;
+        const message = error.response?.data?.message || '';
 
-        // 如果响应状态码是401（未授权）且尚未尝试过重新请求
-        if (error.response && error.response.status === 401 && !originalRequest._retry) {
-            originalRequest._retry = true;
-
-            // 登出用户
-            store.dispatch('logout').then(() => {
-                // 重定向到登录页面
-                router.push({
-                    name: 'Login',
-                    query: { redirect: router.currentRoute.value.fullPath }
+        // 只处理一次，避免无限循环
+        if (!originalRequest._retry) {
+            // 401 未授权，直接登出跳转
+            if (status === 401) {
+                originalRequest._retry = true;
+                store.dispatch('logout').then(() => {
+                    router.push({
+                        name: 'Login',
+                        query: { redirect: router.currentRoute.value.fullPath }
+                    });
                 });
-            });
+            }
+            // 400 且提示“用户不存在”时，认为是会话失效，登出跳转
+            else if (status === 400 && message.includes('User not found')) {
+                originalRequest._retry = true;
+                store.dispatch('logout').then(() => {
+                    router.push({
+                        name: 'Login',
+                        query: { redirect: router.currentRoute.value.fullPath }
+                    });
+                });
+            }
         }
 
         return Promise.reject(error);

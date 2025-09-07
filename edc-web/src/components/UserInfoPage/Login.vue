@@ -4,7 +4,7 @@
       <template #header>
         <div style="display: flex; justify-content: center;">
           <span>
-            <strong>EDC-Web Login</strong>
+            <strong>EDKG-DL Web Login</strong>
           </span>
         </div>
       </template>

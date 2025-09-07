@@ -31,7 +31,23 @@
             <el-divider />
 
             <div class="task-list-section">
-              <h3>Recent Prediction Tasks (Last 10)</h3>
+              <h3>
+                Recent Prediction Tasks (Last 10)
+                <el-popover
+                    placement="right-start"
+                    title="Tips"
+                    :width="500"
+                    offset="20"
+                    trigger="hover"
+                    content="You can view past prediction results without needing to predict the compounds again!"
+                >
+                  <template #reference>
+                    <el-icon style="font-size: 20px; margin-left: 8px; cursor: pointer">
+                      <QuestionFilled />
+                    </el-icon>
+                  </template>
+                </el-popover>
+              </h3>
               <div class="table-wrapper">
                 <el-table
                     :data="taskList"
@@ -60,6 +76,21 @@
                     </template>
                   </el-table-column>
                   <el-table-column label="Action" width="140">
+                    <template #header>
+                      <div style="display: flex; align-items: center;">
+                        <span style="flex: 1;">Action</span>
+                        <el-tooltip content="Refresh tasks" placement="top">
+                          <el-button
+                              type="text"
+                              @click="fetchUserTasks"
+                              :loading="tasksLoading"
+                              circle
+                          >
+                            <el-icon style="font-size: 20px;"><Refresh /></el-icon>
+                          </el-button>
+                        </el-tooltip>
+                      </div>
+                    </template>
                     <template #default="{ row }">
                       <el-button
                           type="primary"
@@ -87,8 +118,10 @@ import { ref, reactive, onMounted } from 'vue'
 import router from '../../router'
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
+import { Refresh } from '@element-plus/icons-vue'
 import HeaderNav from '@/components/HeaderNav.vue'
 import FooterNav from '@/components/FooterNav.vue'
+import {QuestionFilled} from "@element-plus/icons-vue";
 
 const loading = ref(true)
 const error = ref(false)

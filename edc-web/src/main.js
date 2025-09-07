@@ -12,7 +12,9 @@ import './plugins/axios'; // 导入我们配置的axios拦截器
 // 设置axios基础URL
 // axios.defaults.baseURL="http://49.234.4.144:7777"
 // axios.defaults.baseURL="https://edc.sheepblack.cn:7777"//部署了ssl证书的情况
-axios.defaults.baseURL="http://localhost:8888"
+axios.defaults.baseURL="https://www.edkgdl.com:7777"//新域名 部署了ssl证书的情况
+
+// axios.defaults.baseURL="http://localhost:8888"
 
 const app = createApp(App);
 

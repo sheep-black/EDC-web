@@ -18,14 +18,19 @@
                   title="Tips"
                   :width="350"
                   trigger="hover"
-                  content="Click on the node to view detailed information"
               >
                 <template #reference>
                   <el-icon style="font-size: 20px; position: absolute; right: 0; top: 0; cursor: pointer;">
                     <InfoFilled />
                   </el-icon>
                 </template>
+
+                <div>
+                  Click on the node to view detailed information.<br />
+                  The detailed information on <strong>sensitive pathways</strong> can be downloaded and viewed in an <strong>Excel file</strong>.
+                </div>
               </el-popover>
+
             </div>
           </template>
           <div ref="cyContainer" style="width: 100%;height:450px;"></div>
@@ -83,12 +88,6 @@
             </p>
             <p>
               <strong>
-                Activity:
-              </strong>
-              {{ clickNode ? clickNode.data().activity : ' ' }}
-            </p>
-            <p>
-              <strong>
                 MOA:
               </strong>
               {{ clickNode ? clickNode.data().moa  : ' ' }}
@@ -100,12 +99,18 @@
               {{ clickNode ? clickNode.data().nodetype  : ' ' }}
             </p>
             <p>
+              <strong>
+                Qualitative Activity:
+              </strong>
+              {{ clickNode ? clickNode.data().activity : ' ' }}
+            </p>
+            <p>
               <strong>Qualitative AD:</strong>
               {{ clickNode ? clickNode.data().qualitativeAD  : ' ' }}
             </p>
             <p v-if="clickNode && clickNode.data().quantitativeActivity !== undefined">
               <strong>Quantitative Activity:</strong>
-              {{ clickNode.data().quantitativeActivity }}
+              {{ Number(clickNode.data().quantitativeActivity).toFixed(4) }} NOAEL values (mg/kg bw/day)
             </p>
             <p v-if="clickNode && clickNode.data().quantitativeAD !== undefined">
               <strong>Quantitative AD:</strong>
@@ -335,7 +340,7 @@ const fetchPredictionResult = async () => {
       Node_Info.value = resultObject.info
       sEvent.value = resultObject.sEvent
       sEventName.value = Node_Info.value[sEvent.value]?.Name || ''
-      PreReslut.value = resultObject.gcnPred === 1 ? 'EDC' : 'no-EDC'
+      PreReslut.value = resultObject.EDCs === 1 ? 'EDC' : 'no-EDC'
 
       fetchData()
 

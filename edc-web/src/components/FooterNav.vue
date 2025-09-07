@@ -18,8 +18,7 @@
         <h3 style="color: #f8f8f8;letter-spacing: 1px;">Registration</h3>
         <el-divider />
         <ul>
-          <li><a href="#">2024--</a></li>
-          <li><a href="#">苏ICP备000000号</a></li>
+          <li><a href="#">苏ICP备2022026912号-2</a></li>
         </ul>
       </div>
     </div>

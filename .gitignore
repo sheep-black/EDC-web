@@ -23,3 +23,6 @@ edc-spring/edc-spring/src/main/resources/keystorePass.txt
 edc-spring/edc-spring/src/main/resources/scripts.zip
 edc-spring/edc-spring/target.zip
 edc-web/dist.zip
+edc-web/dist.zip
+edc-spring/edc-spring/target.zip
+edc-web/dist.zip

@@ -3,6 +3,7 @@ package com.example.edcspring.service.Impl;
 import com.example.edcspring.entity.UserInfo;
 import com.example.edcspring.mapper.UserInfoMapper;
 import com.example.edcspring.service.AuthService;
+import com.example.edcspring.service.Impl.EmailVerificationServiceImpl;
 import com.example.edcspring.util.Ip2RegionUtil;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -21,6 +22,7 @@ public class AuthServiceImpl implements AuthService {
     private final UserInfoMapper userInfoMapper;
     private final PasswordEncoder passwordEncoder;
     private final Ip2RegionUtil ip2RegionUtil;
+    private final EmailVerificationServiceImpl emailVerificationService;
 
     @Value("${jwt.secret}")
     private String jwtSecret;
@@ -29,10 +31,12 @@ public class AuthServiceImpl implements AuthService {
     private long jwtExpiration;
 
     @Autowired
-    public AuthServiceImpl(UserInfoMapper userInfoMapper, PasswordEncoder passwordEncoder, Ip2RegionUtil ip2RegionUtil) {
+    public AuthServiceImpl(UserInfoMapper userInfoMapper, PasswordEncoder passwordEncoder,
+                           Ip2RegionUtil ip2RegionUtil, EmailVerificationServiceImpl emailVerificationService) {
         this.userInfoMapper = userInfoMapper;
         this.passwordEncoder = passwordEncoder;
         this.ip2RegionUtil = ip2RegionUtil;
+        this.emailVerificationService = emailVerificationService;
     }
 
     /**
@@ -70,6 +74,19 @@ public class AuthServiceImpl implements AuthService {
         Map<String, Object> result = new HashMap<>();
 
         try {
+            // 0. 邮箱验证码校验
+            String verificationCode = userInfo.getVerificationCode();
+            if (verificationCode == null || verificationCode.isBlank()) {
+                result.put("success", false);
+                result.put("message", "Please enter email verification code");
+                return result;
+            }
+            if (!emailVerificationService.verifyCode(userInfo.getEmail(), verificationCode)) {
+                result.put("success", false);
+                result.put("message", "Invalid or expired verification code");
+                return result;
+            }
+
             // 1. 输入验证
             if (userInfo.getUserName() == null || userInfo.getUserName().trim().isEmpty()) {
                 result.put("success", false);
@@ -117,15 +134,29 @@ public class AuthServiceImpl implements AuthService {
             // 7. 插入用户信息到数据库
             userInfoMapper.insertUser(userInfo);
 
-            // 8. 设置成功响应
+            // 8. 生成JWT令牌（注册后自动登录）
+            String token = generateToken(userInfo);
+
+            // 9. 构建用户信息（去除敏感信息）
+            Map<String, Object> user = new HashMap<>();
+            user.put("userName", userInfo.getUserName());
+            user.put("email", userInfo.getEmail());
+            user.put("vip", userInfo.getVip());
+            user.put("predicttimes", userInfo.getPredicttimes());
+            user.put("region", region);
+
+            // 10. 设置成功响应（与登录接口返回格式一致）
             result.put("success", true);
-            result.put("message", "注册成功");
-            result.put("username", userInfo.getUserName());
-            result.put("region", region);
+            result.put("message", "Registration successful");
+            result.put("token", token);
+            result.put("user", user);
+
+            // 11. 清除邮箱已验证状态，防止同一邮箱重复注册
+            emailVerificationService.consumeVerifiedStatus(userInfo.getEmail());
 
         } catch (Exception e) {
             result.put("success", false);
-            result.put("message", "注册失败: " + e.getMessage());
+            result.put("message", "Registration failed: " + e.getMessage());
         }
 
         return result;

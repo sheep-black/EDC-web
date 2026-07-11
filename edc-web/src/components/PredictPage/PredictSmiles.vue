@@ -13,7 +13,10 @@ const previousIfAD = ref(ifAD.value); // 记录上一次选项
 // 新增推荐化合物数组，只显示名字
 const recommendedCompounds = [
   { name: 'DEHP', smiles: 'CCCCC(CC)COC(=O)C1=CC=CC=C1C(=O)OCC(CC)CCCC' },
-  { name: 'BPA', smiles: 'CC(C)(C1=CC=C(C=C1)O)C2=CC=C(C=C2)O' }
+  { name: 'BPA', smiles: 'CC(C)(C1=CC=C(C=C1)O)C2=CC=C(C=C2)O' },
+  { name: 'DINP', smiles: 'CC(C)CCCCCCOC(=O)C1=CC=CC=C1C(=O)OCCCCCCC(C)C' },
+  { name: 'DIDP', smiles: 'CC(C)CCCCCCCOC(=O)C1=CC=CC=C1C(=O)OCCCCCCCC(C)C' },
+  { name: 'Biphenyl', smiles: 'C1=CC=C(C=C1)C2=CC=CC=C2' },
 ];
 
 // 点击推荐化合物，只填充输入框，不触发搜索

@@ -9,6 +9,9 @@ public class UserInfo {
     private int vip;
     private int predicttimes;
 
+    // 邮箱验证码（非持久化字段，仅用于注册请求传输）
+    private String verificationCode;
+
     public int getUserId() {
         return userId;
     }
@@ -63,5 +66,13 @@ public class UserInfo {
 
     public void setPredicttimes(int predicttimes) {
         this.predicttimes = predicttimes;
+    }
+
+    public String getVerificationCode() {
+        return verificationCode;
+    }
+
+    public void setVerificationCode(String verificationCode) {
+        this.verificationCode = verificationCode;
     }
 }
